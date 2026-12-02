@@ -1,0 +1,1 @@
+{ "meta": { "title": "LocalForge (LM Studio)", "description": "Adds LM Studio and other local OpenAI- or Anthropic-compatible servers as model providers, with model discovery, auto-load, fallback chains and PDF/image reading for vision models." } }

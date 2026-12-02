@@ -1,0 +1,29 @@
+- insert:
+    - id: confluence-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      # Credential templates need the credentials service; wait for it and restart with it.
+      inject: [credentials]
+      config:
+        serverName: confluence
+        transport: stdio
+        command: npx
+        args:
+          - -y
+          # Pinned: an unpinned spec re-resolves the registry on every start.
+          - '@aashari/mcp-server-atlassian-confluence@3.3.0'
+        # All values come from the DSH credential store (~/.dsh/.credentials.yaml, refs section)
+        # or from environment variables with the same names. See README.md.
+        expandTemplates: true
+        env:
+          ATLASSIAN_API_TOKEN: '${credential:ATLASSIAN_API_TOKEN}'
+          ATLASSIAN_USER_EMAIL: '${credential:ATLASSIAN_USER_EMAIL}'
+          ATLASSIAN_SITE_NAME: '${credential:ATLASSIAN_SITE_NAME}'
+          ATLASSIAN_BASE_URL: '${credential:ATLASSIAN_SITE_NAME}'
+          # '/rest/api' for Confluence Server/Data Center; remove for Atlassian Cloud.
+          ATLASSIAN_BASE_PATH: '/rest/api'
+          NODE_OPTIONS: '--dns-result-order=ipv4first'
+          NO_COLOR: '1'
+          FORCE_COLOR: '0'
+          LOG_LEVEL: 'silent'
+        startupTimeoutMs: 120000
+        failOnStartupError: true

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitLab",
+    "description": "Подключает GitLab (gitlab.com или свой сервер) и даёт агенту его инструменты MCP."
+  }
+}

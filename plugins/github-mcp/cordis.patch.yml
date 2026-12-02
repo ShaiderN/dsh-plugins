@@ -1,0 +1,20 @@
+- insert:
+    - id: github-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      # Credential templates need the credentials service; wait for it and restart with it.
+      inject: [credentials]
+      config:
+        serverName: github
+        # Official hosted GitHub MCP server (github/github-mcp-server), no local runtime needed.
+        transport: streamable-http
+        url: https://api.githubcopilot.com/mcp/
+        # Token lives in the DSH credential store (~/.dsh/.credentials.yaml, refs section)
+        # or in the GITHUB_PERSONAL_ACCESS_TOKEN environment variable.
+        expandTemplates: true
+        headers:
+          Authorization: 'Bearer ${credential:GITHUB_PERSONAL_ACCESS_TOKEN}'
+          # context = get_me; repos = create repo, push files, branches, releases, file contents.
+          X-MCP-Toolsets: 'context,repos'
+        toolCallTimeoutMs: 120000
+        startupTimeoutMs: 60000
+        failOnStartupError: true

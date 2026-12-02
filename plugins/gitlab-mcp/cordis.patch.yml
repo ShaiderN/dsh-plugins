@@ -1,0 +1,20 @@
+- insert:
+    - id: gitlab-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      # Credential templates need the credentials service; wait for it and restart with it.
+      inject: [credentials]
+      config:
+        serverName: gitlab
+        transport: stdio
+        command: npx
+        args:
+          - -y
+          # Pinned: an unpinned spec re-resolves the registry on every start and can jump a major version.
+          - '@zereight/mcp-gitlab@2.3.31'
+        expandTemplates: true
+        env:
+          GITLAB_PERSONAL_ACCESS_TOKEN: '${credential:GITLAB_PERSONAL_ACCESS_TOKEN}'
+          # GITLAB_API_URL, e.g. https://gitlab.com/api/v4 or https://gitlab.example.com/api/v4
+          GITLAB_API_URL: '${credential:GITLAB_API_URL}'
+        startupTimeoutMs: 120000
+        failOnStartupError: true

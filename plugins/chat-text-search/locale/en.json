@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Search in open chat",
+    "description": "Adds a search button beside the composer. Finds literal phrases among the currently loaded messages in the open chat. Enter and Shift+Enter cycle through matches; Ctrl+Enter loads history and scrolls to the selected message in the Chat tab; Escape closes the panel."
+  }
+}

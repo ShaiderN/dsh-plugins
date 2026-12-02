@@ -1,0 +1,1 @@
+{ "meta": { "title": "Agent desktop", "description": "Позволяет агенту видеть и управлять приложениями Windows через нативные деревья доступности (vercel-labs/agent-desktop); включён физический ввод (headed)." } }

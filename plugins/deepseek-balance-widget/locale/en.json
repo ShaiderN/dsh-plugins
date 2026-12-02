@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "title": "DeepSeek account balance",
+    "description": "Shows the signed-in DeepSeek account wallet balance below the LLMGate spend widget."
+  },
+  "widget": {
+    "title": "DeepSeek balance",
+    "loading": "Loading balance…",
+    "signedOut": "Sign in to your DeepSeek account to see the balance.",
+    "unavailable": "Balance unavailable",
+    "refresh": "Refresh balance",
+    "none": "No wallets found",
+    "bonus": "bonus"
+  }
+}

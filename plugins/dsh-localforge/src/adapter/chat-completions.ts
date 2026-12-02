@@ -1,0 +1,328 @@
+/**
+ * ChatCompletionsAdapter: the `localforge` provider route's transport.
+ *
+ * Pulls together:
+ *  - listing cache + autoload (the model might not be in memory)
+ *  - real token pre-flight via `gpt-tokenizer` (no more heuristic)
+ *  - per-model concurrency limit (LM Studio serializes better than it
+ *    parallelizes on quantized models)
+ *  - SSE parsing + translate (eventsource-parser → StreamChunks)
+ *  - reasoning budget (as `reasoning_effort` or system reminder)
+ *  - sampling preset application (per-model base, per-request override)
+ *  - automatic PDF text/image extraction & local Vision image loading
+ *  - Prometheus metrics (TTFT, tokens, queue depth, errors)
+ *  - model fallback chain on recoverable errors
+ *
+ * One adapter instance serves the single `localforge` provider route.
+ */
+
+import {
+  LlmAdapter,
+  CONTEXT_WINDOW_EXCEEDED_CODE,
+  LlmError,
+  ToolCallId,
+  attributionHeaders,
+} from '@deepseek-ai/dsh-llm'
+import type {
+  GenerateOptions,
+  LlmModelInfo,
+  LlmProviderInfo,
+  LlmResolvedModelInfo,
+  ResolvedRetryPolicy,
+  StreamChunk,
+} from '@deepseek-ai/dsh-llm'
+import type { AttachmentStore } from '@deepseek-ai/dsh-attachment'
+import { idleWatchdog, timeoutOf } from '@deepseek-ai/dsh-timeout'
+import type { ListingCache, LmStudioLoadedModel } from '../discovery/cache.ts'
+import { ensureLoaded } from '../discovery/autoload.ts'
+import { Semaphore } from '../lifecycle/semaphore.ts'
+import { streamWithFallback } from '../lifecycle/fallback.ts'
+import { applyReasoningBudget } from '../lifecycle/reasoning.ts'
+import { fitsContext } from '../lifecycle/token-estimator.ts'
+import { counterFor, createTokenizer, type SupportedEncoding } from '../lifecycle/tokenizer.ts'
+import { applyPreset, type PresetName } from '../config/presets.ts'
+import { modelSupportsVision } from '../config/model-capabilities.ts'
+import type { ResolvedConnection } from '../config/resolve.ts'
+import { serializeRequest } from '../streaming/serialize.ts'
+import { parseSse } from '../streaming/sse.ts'
+import { translate } from '../streaming/translate.ts'
+import { metrics } from '../observability/metrics.ts'
+import type { WireRequest } from '../types/wire.ts'
+
+export interface ChatCompletionsAdapterOptions {
+  resolveConn: () => ResolvedConnection
+  resolveApiKey: (c: ResolvedConnection) => Promise<string>
+  cache: ListingCache
+  /** Per-model overrides, read per operation (volatile config). */
+  resolveModels?: () => ReadonlyArray<{
+    id: string
+    name?: string
+    description?: string
+    contextWindow?: number
+    maxTokens?: number
+    vision?: boolean
+    preset?: PresetName
+    reasoningBudget?: number
+    fallback?: readonly string[]
+  }>
+  resolveAttachments?: () => AttachmentStore | undefined
+  /** Explicit tokenizer encoding from config, if any. */
+  resolveEncoding?: () => SupportedEncoding | undefined
+}
+
+/**
+ * One ChatCompletionsAdapter instance serves the single `localforge`
+ * provider route. The instance is held for the lifetime of the plugin
+ * (cheap — just a per-model semaphore map).
+ */
+export class ChatCompletionsAdapter extends LlmAdapter {
+  private readonly semaphores = new Map<string, Semaphore>()
+
+  private semaphoreFor(model: string, capacity: number): Semaphore {
+    const key = `\u0000`
+    let sem = this.semaphores.get(key)
+    if (sem === undefined) {
+      for (const [k, s] of this.semaphores) if (k.startsWith(`\u0000`) && s.idle) this.semaphores.delete(k)
+      sem = new Semaphore(capacity)
+      this.semaphores.set(key, sem)
+    }
+    return sem
+  }
+
+  constructor(private readonly opts: ChatCompletionsAdapterOptions) {
+    super()
+  }
+
+  override providerInfo(provider: string): LlmProviderInfo {
+    return { id: provider, name: 'LocalForge' }
+  }
+
+  override providerRetryPolicy(_provider: string): ResolvedRetryPolicy {
+    return this.opts.resolveConn().retryPolicy as ResolvedRetryPolicy
+  }
+
+  override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
+    const models = await this.opts.cache.get()
+    const overrides = this.opts.resolveModels?.() ?? []
+    const byId = new Map(overrides.map(o => [o.id, o]))
+    return models.map((m: LmStudioLoadedModel) => {
+      const o = byId.get(m.id)
+      const contextWindow = o?.contextWindow ?? m.contextWindow
+      const defaultMaxTokens = o?.maxTokens
+      return {
+        provider,
+        id: m.id,
+        name: o?.name ?? m.id,
+        ...o?.description !== undefined ? { description: o.description } : {},
+        ...contextWindow !== undefined ? { context: { contextWindow } } : {},
+        ...defaultMaxTokens !== undefined ? { defaultMaxTokens } : {},
+        inputModalities: modelSupportsVision(o, m)
+          ? (['text', 'image'] as const)
+          : (['text'] as const),
+      }
+    })
+  }
+
+  override async resolveModel(
+    provider: string,
+    model: string,
+    _signal?: AbortSignal,
+  ): Promise<LlmResolvedModelInfo> {
+    const conn = this.opts.resolveConn()
+    const overrides = this.opts.resolveModels?.() ?? []
+    const override = overrides.find(o => o.id === model)
+    let discovered: LmStudioLoadedModel | undefined
+    try {
+      const models = await this.opts.cache.get()
+      discovered = models.find(m => m.id === model)
+    } catch { /* best-effort discovery during resolveModel */ }
+
+    const contextWindow = override?.contextWindow
+      ?? discovered?.contextWindow
+      ?? conn.defaultContextWindow
+      ?? 32_768
+    const defaultMaxTokens = override?.maxTokens
+      ?? conn.defaultMaxTokens
+      ?? 4_096
+    return {
+      provider,
+      id: model,
+      name: override?.name ?? model,
+      ...override?.description !== undefined ? { description: override.description } : {},
+      context: { contextWindow },
+      defaultMaxTokens,
+      inputModalities: modelSupportsVision(override, discovered)
+        ? (['text', 'image'] as const)
+        : (['text'] as const),
+    }
+  }
+
+  async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+    const conn = this.opts.resolveConn()
+    const key = await this.opts.resolveApiKey(conn)
+    const overrides = this.opts.resolveModels?.() ?? []
+    const override = overrides.find(o => o.id === options.model)
+
+    // -- 1. resolve context window and output cap
+    const discoveredCtx = this.opts.cache.peek()?.find(m => m.id === options.model)?.contextWindow
+    const contextWindow = override?.contextWindow ?? discoveredCtx ?? conn.defaultContextWindow ?? 32_768
+    const outputCap = options.maxTokens ?? override?.maxTokens ?? conn.defaultMaxTokens ?? 4_096
+
+    // -- 2. real token pre-flight (gpt-tokenizer)
+    const counter = createTokenizer(options.model, this.opts.resolveEncoding?.()).count
+    const preflight = fitsContext(options, counter, contextWindow, outputCap)
+    if (!preflight.fits) {
+      metrics.errors.inc({ model: options.model, code: CONTEXT_WINDOW_EXCEEDED_CODE })
+      throw new LlmError(
+        `request exceeds context window: ~${preflight.inputTokens} in + ${outputCap} out > ${contextWindow}`,
+        CONTEXT_WINDOW_EXCEEDED_CODE,
+      )
+    }
+
+    // -- 3. per-model concurrency limit
+    const sem = this.semaphoreFor(options.model, conn.maxConcurrentPerModel)
+    await sem.acquire(options.signal)
+    metrics.queueDepth.inc({ model: options.model })
+
+    try {
+      // -- 4. best-effort auto-load
+      try {
+        await ensureLoaded(
+          conn.baseURL, options.model, key, Math.min(conn.requestTimeoutMs, 30_000),
+          options.signal,
+          (fresh?: boolean) => { if (fresh === true) this.opts.cache.invalidate(); return this.opts.cache.get() },
+        )
+      } catch { /* server may be old or already loaded */ }
+
+      // -- 5. build the wire request, applying preset and reasoning budget
+      // Discovery is best-effort: when the native listing is unavailable,
+      // keep the historical permissive default (images allowed).
+      let discovered: LmStudioLoadedModel | undefined
+      try {
+        discovered = (await this.opts.cache.get()).find(m => m.id === options.model)
+      } catch { /* cache probe failed; permissive default applies */ }
+      const visionEnabled = modelSupportsVision(override, discovered)
+      const baseBody = await serializeRequest(
+        options,
+        this.opts.resolveAttachments?.(),
+        {
+          ...conn.documents,
+          includeVisionImages: visionEnabled,
+        },
+      )
+      let body: WireRequest = baseBody
+      body = applyPreset(body, override?.preset)
+      body = applyReasoningBudget(body, override?.reasoningBudget)
+
+      // -- 6. fallback chain
+      const chain: readonly string[] = override?.fallback !== undefined && override.fallback.length > 0
+        ? [options.model, ...override.fallback]
+        : [options.model]
+
+      yield* streamWithFallback(
+        (model) => this.runStream(model, body, conn, key, options),
+        chain,
+        options.signal,
+      )
+    } finally {
+      sem.release()
+      metrics.queueDepth.dec({ model: options.model })
+    }
+  }
+
+  private async * runStream(
+    model: string,
+    body: WireRequest,
+    conn: ResolvedConnection,
+    key: string,
+    options: GenerateOptions,
+  ): AsyncIterable<StreamChunk> {
+    const controller = new AbortController()
+    const upstream = options.signal === undefined
+      ? controller.signal
+      : AbortSignal.any([options.signal, controller.signal])
+    using watchdog = idleWatchdog(upstream, conn.streamIdleTimeoutMs, 'LLM_STREAM_IDLE_TIMEOUT')
+
+    const startedAt = performance.now()
+    let firstTokenAt: number | undefined
+
+    let response: Response
+    try {
+      response = await fetch(`${conn.baseURL.replace(/\/+$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${key}`,
+          'content-type': 'application/json',
+          accept: 'text/event-stream',
+          ...attributionHeaders(),
+        },
+        body: JSON.stringify({ ...body, model }),
+        signal: watchdog.signal,
+      })
+    } catch (err) {
+      metrics.errors.inc({ model, code: 'TRANSPORT' })
+      if (options.signal?.aborted) {
+        throw new LlmError('caller aborted', 'ABORTED', { cause: err })
+      }
+      throw new LlmError(
+        `Cannot reach LM Studio server at ${conn.baseURL}: ${(err as Error).message}. Make sure the Local Server is running in LM Studio (Developer tab -> Status: Running, or run "lms server start").`,
+        'TRANSPORT',
+        { cause: err },
+      )
+    }
+
+    if (!response.ok) {
+      const errBody = await response.json().catch(() => null)
+      const msg = (errBody as { error?: { message?: string } } | null)?.error?.message ?? `HTTP ${response.status}`
+      const code = response.status === 401 || response.status === 403 ? 'AUTH'
+        : response.status === 429 ? 'RATE_LIMIT'
+        : response.status === 400 ? 'INVALID_REQUEST'
+        : response.status >= 500 ? 'SERVER'
+        : `HTTP_${response.status}` as const
+      metrics.errors.inc({ model, code })
+      throw new LlmError(msg, code, { status: response.status })
+    }
+    if (!response.body) {
+      metrics.errors.inc({ model, code: 'EMPTY_RESPONSE' })
+      throw new LlmError('empty response body', 'EMPTY_RESPONSE')
+    }
+
+    try {
+      for await (const chunk of translate(parseSse(response.body))) {
+        if (firstTokenAt === undefined && chunk.type !== 'finish' && chunk.type !== 'usage') {
+          firstTokenAt = performance.now()
+          metrics.ttft.observe({ model }, (firstTokenAt - startedAt) / 1000)
+        }
+        if (chunk.type === 'usage') {
+          const u = chunk.usage
+          metrics.tokens.inc({ model, kind: 'input' }, u.inputTokens)
+          metrics.tokens.inc({ model, kind: 'output' }, u.outputTokens)
+          if (u.reasoningTokens !== undefined) {
+            metrics.tokens.inc({ model, kind: 'reasoning' }, u.reasoningTokens)
+          }
+        }
+        yield chunk
+      }
+    } catch (err) {
+      if (timeoutOf(watchdog.signal, 'LLM_STREAM_IDLE_TIMEOUT') !== undefined) {
+        metrics.errors.inc({ model, code: 'TIMEOUT' })
+        throw new LlmError(`stream idle ${conn.streamIdleTimeoutMs}ms`, 'TIMEOUT', { cause: err })
+      }
+      if (options.signal?.aborted) {
+        throw new LlmError('caller aborted', 'ABORTED', { cause: err })
+      }
+      if (err instanceof LlmError) throw err
+      metrics.errors.inc({ model, code: 'TRANSPORT' })
+      throw new LlmError(
+        `Cannot reach LM Studio server at ${conn.baseURL}: ${(err as Error).message}. Make sure the Local Server is running in LM Studio (Developer tab -> Status: Running, or run "lms server start").`,
+        'TRANSPORT',
+        { cause: err },
+      )
+    } finally {
+      controller.abort()
+    }
+  }
+}
+
+// Re-export for the test suite's convenience
+export { ToolCallId, counterFor }

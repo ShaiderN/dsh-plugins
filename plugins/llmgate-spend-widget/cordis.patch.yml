@@ -1,0 +1,8 @@
+- insert:
+    - id: llmgate-spend-widget
+      name: '@local/llmgate-spend-widget'
+      config:
+        # URL of your LiteLLM-compatible gateway (the /key/info endpoint is queried).
+        baseUrl: http://localhost:4000
+        # Name of the credential ref in ~/.dsh/.credentials.yaml holding the API key.
+        credential: LLMGATE_API_KEY

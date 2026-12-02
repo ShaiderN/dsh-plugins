@@ -1,0 +1,19 @@
+- insert:
+    - id: qase-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      # Credential templates need the credentials service; wait for it and restart with it.
+      inject: [credentials]
+      config:
+        serverName: qase
+        transport: stdio
+        command: npx
+        args:
+          - -y
+          - '@qase/mcp-server@3.2.1'
+        expandTemplates: true
+        env:
+          QASE_API_TOKEN: '${credential:QASE_API_TOKEN}'
+          NO_COLOR: '1'
+          FORCE_COLOR: '0'
+        startupTimeoutMs: 120000
+        failOnStartupError: true

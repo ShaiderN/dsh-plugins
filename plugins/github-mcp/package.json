@@ -1,0 +1,10 @@
+{
+  "name": "@local/github-mcp",
+  "version": "1.0.0",
+  "description": "Connect the official GitHub MCP server (repos, files, releases) to DeepSeek Harness",
+  "private": true,
+  "type": "module",
+  "exports": { "./locale/*.json": "./locale/*.json", "./icon": "./icon.svg" },
+  "files": ["cordis.patch.yml", "locale/*.json", "icon.svg"],
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Qase MCP",
+    "description": "Connects Qase test management through the official Qase MCP server; the token is read from the QASE_API_TOKEN credential."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Notepad",
+    "description": "Adds a Notepad entry to the sidebar under Automation tasks: create, search, edit and delete personal notes. Notes save automatically in this app's local browser storage."
+  }
+}

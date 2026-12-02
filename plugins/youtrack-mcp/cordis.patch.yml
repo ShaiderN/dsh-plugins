@@ -1,0 +1,16 @@
+- insert:
+    - id: youtrack-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      # Credential templates need the credentials service; wait for it and restart with it.
+      inject: [credentials]
+      config:
+        serverName: youtrack
+        # YouTrack serves MCP over Streamable HTTP natively; no npx/mcp-remote proxy needed.
+        transport: streamable-http
+        # YOUTRACK_URL, e.g. https://youtrack.example.com (no trailing slash).
+        url: '${credential:YOUTRACK_URL}/mcp'
+        expandTemplates: true
+        headers:
+          Authorization: 'Bearer ${credential:YOUTRACK_TOKEN}'
+        startupTimeoutMs: 30000
+        failOnStartupError: true

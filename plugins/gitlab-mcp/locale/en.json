@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "GitLab",
+    "description": "Connects a GitLab instance (gitlab.com or self-hosted) and exposes its MCP tools."
+  }
+}

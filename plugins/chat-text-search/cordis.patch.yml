@@ -1,0 +1,4 @@
+- insert:
+    - id: chat-text-search
+      name: '@local/chat-text-search'
+      config: {}

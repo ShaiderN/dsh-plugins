@@ -1,0 +1,20 @@
+- insert:
+    - id: agent-desktop-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: agent-desktop
+        transport: stdio
+        # Pinned to 1.2.0: 1.3.x fails every input/focus command on non-elevated Windows
+        # (lease_directory_untrusted, upstream vercel-labs/agent-desktop#700).
+        command: npx
+        args:
+          - -y
+          - agent-desktop@1.2.0
+          - mcp
+          - --session
+          - dsh
+          # Physical input: real mouse/keyboard delivery, focus and cursor side effects.
+          - --headed
+        toolCallTimeoutMs: 120000
+        startupTimeoutMs: 120000
+        failOnStartupError: true

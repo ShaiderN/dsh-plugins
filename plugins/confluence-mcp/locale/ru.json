@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Confluence MCP",
+    "description": "Подключает ваш Confluence (Cloud или Server/Data Center) через MCP-сервер Atlassian Confluence."
+  }
+}

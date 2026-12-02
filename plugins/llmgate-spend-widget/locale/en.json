@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "LLMGate spend widget",
+    "description": "Shows today's spend and budget of your LLMGate API key in the sidebar footer. The key is read on the Host from the LLMGATE_API_KEY credential and never reaches the browser."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "YouTrack MCP",
+    "description": "Подключает ваш YouTrack через его встроенный MCP-эндпоинт и предоставляет агенту инструменты YouTrack."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "YouTrack MCP",
+    "description": "Connects your YouTrack over its native MCP endpoint and exposes YouTrack tools to the agent."
+  }
+}
