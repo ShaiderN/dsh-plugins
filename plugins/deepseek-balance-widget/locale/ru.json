@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Баланс аккаунта DeepSeek",
-    "description": "Показывает баланс кошелька аккаунта DeepSeek, в который выполнен вход, под виджетом расходов LLMGate."
+    "description": "Показывает баланс кошелька аккаунта DeepSeek, в который выполнен вход, и текущее окно цен DeepSeek (PEAK или OFF-PEAK, МСК)."
   },
   "widget": {
     "title": "Баланс DeepSeek",

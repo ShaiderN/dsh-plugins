@@ -1,9 +1,9 @@
 {
   "name": "@local/deepseek-balance-widget",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "description": "Shows the signed-in DeepSeek account wallet balances in the sidebar.",
+  "description": "Shows the signed-in DeepSeek account wallet balances and the current DeepSeek price window (PEAK or OFF-PEAK, Moscow time) in the sidebar.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

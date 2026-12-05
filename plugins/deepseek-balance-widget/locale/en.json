@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "DeepSeek account balance",
-    "description": "Shows the signed-in DeepSeek account wallet balance below the LLMGate spend widget."
+    "description": "Shows the signed-in DeepSeek account wallet balance and the current DeepSeek price window (PEAK or OFF-PEAK, Moscow time)."
   },
   "widget": {
     "title": "DeepSeek balance",
