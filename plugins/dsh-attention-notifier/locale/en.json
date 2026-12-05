@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Desktop notifications",
+    "description": "Shows a system notification when a chat finishes its work or waits for your approval or answer while the app is not in focus. Nothing leaves your machine; turning the plugin off removes the notifications."
+  }
+}

@@ -14,6 +14,7 @@ A collection of plugins (bundles) for [DeepSeek Harness](https://github.com/deep
 | [deepseek-balance-widget](plugins/deepseek-balance-widget) | Баланс кошелька DeepSeek-аккаунта в сайдбаре |
 | [llmgate-spend-widget](plugins/llmgate-spend-widget) | Расход и бюджет ключа LiteLLM-шлюза в футере сайдбара |
 | [dsh-notepad](plugins/dsh-notepad) | Простой блокнот в сайдбаре |
+| [dsh-attention-notifier](plugins/dsh-attention-notifier) | Уведомления Windows, когда чат закончил работу или ждёт подтверждения/ответа, и мигание иконки (только Desktop, Windows) |
 | [dsh-localforge](plugins/dsh-localforge) | Провайдер LLM для LM Studio / OpenAI- и Anthropic-совместимых локальных серверов (форк [orfeomorello/dsh-localforge](https://github.com/orfeomorello/dsh-localforge), MIT) |
 
 ### MCP connections

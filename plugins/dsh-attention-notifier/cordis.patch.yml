@@ -1,0 +1,3 @@
+- insert:
+    - id: attention-notifier
+      name: '@local/dsh-attention-notifier'
